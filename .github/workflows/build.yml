@@ -7,21 +7,18 @@ workflow_dispatch:
 
 jobs:
 build:
-runs-on: ubuntu-latest
+runs-on: ubuntu-24.04
 
 steps:
-  # 1. Ambil isi repository (termasuk gambar background jika ada)
   - name: Checkout repository
-    uses: actions/checkout@v4
+    uses: actions/checkout@v7
 
-  # 2. Pasang JDK 17 yang dibutuhkan Android Gradle Plugin 8.2
   - name: Set up JDK 17
-    uses: actions/setup-java@v4
+    uses: actions/setup-java@v6
     with:
       java-version: '17'
       distribution: 'temurin'
 
-  # 3. Pasang Gradle 8.5 agar cocok dengan AGP 8.2.2 (hindari bentrok dengan Gradle 9)
   - name: Set up Gradle 8.5
     uses: gradle/actions/setup-gradle@v6
     with:
@@ -29,7 +26,6 @@ steps:
       cache-provider: basic
       validate-wrappers: false
 
-  # 4. Buat seluruh struktur dan kode project Android secara otomatis
   - name: Generate Android Widget Project
     run: |
       mkdir -p app/src/main/java/com/custom/dayswidget
@@ -38,7 +34,6 @@ steps:
       mkdir -p app/src/main/res/drawable
       mkdir -p app/src/main/res/values
 
-      # Salin gambar referensi dari root repo (mendukung jpg/jpeg/png huruf besar atau kecil)
       for name in bg_cassette bg_glasses bg_clouds; do
         if [ -f "${name}.jpg" ]; then
           cp "${name}.jpg" "app/src/main/res/drawable/${name}.jpg"
@@ -55,7 +50,6 @@ steps:
         fi
       done
 
-      # Fallback background gelap jika file bg_cassette belum di-upload
       if [ ! -f app/src/main/res/drawable/bg_cassette.jpg ] && [ ! -f app/src/main/res/drawable/bg_cassette.png ]; then
         cat << 'EOF' > app/src/main/res/drawable/bg_cassette.xml
       <shape xmlns:android="http://schemas.android.com/apk/res/android">
@@ -65,7 +59,8 @@ steps:
       EOF
       fi
 
-      # File settings.gradle
+      ls -la app/src/main/res/drawable/
+
       cat << 'EOF' > settings.gradle
       pluginManagement {
           repositories {
@@ -85,7 +80,6 @@ steps:
       include ':app'
       EOF
 
-      # File build.gradle (root)
       cat << 'EOF' > build.gradle
       plugins {
           id 'com.android.application' version '8.2.2' apply false
@@ -93,14 +87,12 @@ steps:
       }
       EOF
 
-      # File gradle.properties
       cat << 'EOF' > gradle.properties
       org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
       android.useAndroidX=true
       kotlin.code.style=official
       EOF
 
-      # File app/build.gradle
       cat << 'EOF' > app/build.gradle
       plugins {
           id 'com.android.application'
@@ -134,7 +126,6 @@ steps:
       }
       EOF
 
-      # File AndroidManifest.xml
       cat << 'EOF' > app/src/main/AndroidManifest.xml
       <?xml version="1.0" encoding="utf-8"?>
       <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -172,7 +163,6 @@ steps:
       </manifest>
       EOF
 
-      # Konfigurasi ukuran dan interval update widget
       cat << 'EOF' > app/src/main/res/xml/days_widget_info.xml
       <?xml version="1.0" encoding="utf-8"?>
       <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -184,7 +174,6 @@ steps:
           android:widgetCategory="home_screen" />
       EOF
 
-      # Layout XML tampilan widget
       cat << 'EOF' > app/src/main/res/layout/widget_days.xml
       <?xml version="1.0" encoding="utf-8"?>
       <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -271,7 +260,6 @@ steps:
       </FrameLayout>
       EOF
 
-      # MainActivity.kt (layar info sederhana + pemicu refresh widget)
       cat << 'EOF' > app/src/main/java/com/custom/dayswidget/MainActivity.kt
       package com.custom.dayswidget
 
@@ -294,7 +282,6 @@ steps:
               }
               setContentView(tv)
 
-              // Paksa refresh widget setiap kali aplikasi dibuka
               val intent = Intent(this, DaysWidgetProvider::class.java).apply {
                   action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
               }
@@ -306,7 +293,6 @@ steps:
       }
       EOF
 
-      # DaysWidgetProvider.kt (menghitung selisih hari berdasarkan tanggal sistem secara akurat)
       cat << 'EOF' > app/src/main/java/com/custom/dayswidget/DaysWidgetProvider.kt
       package com.custom.dayswidget
 
@@ -342,7 +328,6 @@ steps:
               appWidgetManager: AppWidgetManager,
               appWidgetIds: IntArray
           ) {
-              // Hitung selisih hari berbasis UTC pada tanggal lokal agar bebas bug DST/zona waktu
               val startUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                   clear()
                   set(2026, Calendar.DECEMBER, 23)
@@ -370,7 +355,6 @@ steps:
       }
       EOF
 
-  # 5. Gunakan Android SDK bawaan runner GitHub Actions (tanpa action pihak ketiga)
   - name: Ensure Android SDK Components
     run: |
       SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -388,19 +372,17 @@ steps:
       fi
 
       if [ -n "$SDKMANAGER" ]; then
-        for i in $(seq 1 50); do echo y; done | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+        yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
         if [ ! -d "$SDK_PATH/platform-tools" ] || [ ! -d "$SDK_PATH/platforms/android-34" ] \vert{}\vert{} [ ! -d "$SDK_PATH/build-tools/34.0.0" ]; then
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
         fi
       fi
 
-  # 6. Bangun file APK Debug
   - name: Build Debug APK
     run: gradle assembleDebug --no-daemon --stacktrace
 
-  # 7. Unggah hasil APK ke Artifacts GitHub Actions
   - name: Upload APK Artifact
-    uses: actions/upload-artifact@v4
+    uses: actions/upload-artifact@v7
     with:
       name: Custom-Days-Widget-APK
       path: app/build/outputs/apk/debug/app-debug.apk
