@@ -1,347 +1,406 @@
 name: Build Custom Widget APK
 
 on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
+push:
+branches: [ main, master ]
+workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+build:
+runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+steps:
+  # 1. Ambil isi repository (termasuk gambar background jika ada)
+  - name: Checkout repository
+    uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
+  # 2. Pasang JDK 17 yang dibutuhkan Android Gradle Plugin 8.2
+  - name: Set up JDK 17
+    uses: actions/setup-java@v4
+    with:
+      java-version: '17'
+      distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+  # 3. Pasang Gradle 8.5 agar cocok dengan AGP 8.2.2 (hindari bentrok dengan Gradle 9)
+  - name: Set up Gradle 8.5
+    uses: gradle/actions/setup-gradle@v6
+    with:
+      gradle-version: '8.5'
+      cache-provider: basic
+      validate-wrappers: false
 
-      - name: Generate Android Widget Project
-        run: |
-          mkdir -p app/src/main/java/com/custom/dayswidget
-          mkdir -p app/src/main/res/layout
-          mkdir -p app/src/main/res/xml
-          mkdir -p app/src/main/res/drawable
-          mkdir -p app/src/main/res/values
+  # 4. Buat seluruh struktur dan kode project Android secara otomatis
+  - name: Generate Android Widget Project
+    run: |
+      mkdir -p app/src/main/java/com/custom/dayswidget
+      mkdir -p app/src/main/res/layout
+      mkdir -p app/src/main/res/xml
+      mkdir -p app/src/main/res/drawable
+      mkdir -p app/src/main/res/values
 
-          [ -f bg_cassette.jpg ] && cp bg_cassette.jpg app/src/main/res/drawable/bg_cassette.jpg || true
-          [ -f bg_glasses.jpg ] && cp bg_glasses.jpg app/src/main/res/drawable/bg_glasses.jpg || true
-          [ -f bg_clouds.jpg ] && cp bg_clouds.jpg app/src/main/res/drawable/bg_clouds.jpg || true
+      # Salin gambar referensi dari root repo (mendukung jpg/jpeg/png huruf besar atau kecil)
+      for name in bg_cassette bg_glasses bg_clouds; do
+        if [ -f "${name}.jpg" ]; then
+          cp "${name}.jpg" "app/src/main/res/drawable/${name}.jpg"
+        elif [ -f "${name}.JPG" ]; then
+          cp "${name}.JPG" "app/src/main/res/drawable/${name}.jpg"
+        elif [ -f "${name}.jpeg" ]; then
+          cp "${name}.jpeg" "app/src/main/res/drawable/${name}.jpg"
+        elif [ -f "${name}.JPEG" ]; then
+          cp "${name}.JPEG" "app/src/main/res/drawable/${name}.jpg"
+        elif [ -f "${name}.png" ]; then
+          cp "${name}.png" "app/src/main/res/drawable/${name}.png"
+        elif [ -f "${name}.PNG" ]; then
+          cp "${name}.PNG" "app/src/main/res/drawable/${name}.png"
+        fi
+      done
 
-          if [ ! -f app/src/main/res/drawable/bg_cassette.jpg ]; then
-            cat << 'EOF' > app/src/main/res/drawable/bg_cassette.xml
-          <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#1E1E1E"/>
-              <corners android:radius="16dp"/>
-          </shape>
-          EOF
-          fi
+      # Fallback background gelap jika file bg_cassette belum di-upload
+      if [ ! -f app/src/main/res/drawable/bg_cassette.jpg ] && [ ! -f app/src/main/res/drawable/bg_cassette.png ]; then
+        cat << 'EOF' > app/src/main/res/drawable/bg_cassette.xml
+      <shape xmlns:android="http://schemas.android.com/apk/res/android">
+          <solid android:color="#1E1E1E"/>
+          <corners android:radius="16dp"/>
+      </shape>
+      EOF
+      fi
 
-          cat << 'EOF' > settings.gradle
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
+      # File settings.gradle
+      cat << 'EOF' > settings.gradle
+      pluginManagement {
+          repositories {
+              google()
+              mavenCentral()
+              gradlePluginPortal()
           }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
+      }
+      dependencyResolutionManagement {
+          repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+          repositories {
+              google()
+              mavenCentral()
           }
-          rootProject.name = "CustomDaysWidget"
-          include ':app'
-          EOF
+      }
+      rootProject.name = "CustomDaysWidget"
+      include ':app'
+      EOF
 
-          cat << 'EOF' > build.gradle
-          plugins {
-              id 'com.android.application' version '8.2.2' apply false
-              id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
-          }
-          EOF
+      # File build.gradle (root)
+      cat << 'EOF' > build.gradle
+      plugins {
+          id 'com.android.application' version '8.2.2' apply false
+          id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
+      }
+      EOF
 
-          cat << 'EOF' > gradle.properties
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          kotlin.code.style=official
-          EOF
+      # File gradle.properties
+      cat << 'EOF' > gradle.properties
+      org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+      android.useAndroidX=true
+      kotlin.code.style=official
+      EOF
 
-          cat << 'EOF' > app/build.gradle
-          plugins {
-              id 'com.android.application'
-              id 'org.jetbrains.kotlin.android'
-          }
+      # File app/build.gradle
+      cat << 'EOF' > app/build.gradle
+      plugins {
+          id 'com.android.application'
+          id 'org.jetbrains.kotlin.android'
+      }
 
-          android {
-              namespace 'com.custom.dayswidget'
-              compileSdk 34
+      android {
+          namespace 'com.custom.dayswidget'
+          compileSdk 34
 
-              defaultConfig {
-                  applicationId "com.custom.dayswidget"
-                  minSdk 24
-                  targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
-              }
-
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
+          defaultConfig {
+              applicationId "com.custom.dayswidget"
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName "1.0"
           }
 
-          dependencies {
-              implementation 'androidx.core:core-ktx:1.12.0'
-              implementation 'androidx.appcompat:appcompat:1.6.1'
+          compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
           }
-          EOF
+          kotlinOptions {
+              jvmTarget = '17'
+          }
+      }
 
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+      dependencies {
+          implementation 'androidx.core:core-ktx:1.12.0'
+          implementation 'androidx.appcompat:appcompat:1.6.1'
+      }
+      EOF
 
-              <application
-                  android:label="Days Counter Widget"
-                  android:allowBackup="true"
-                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+      # File AndroidManifest.xml
+      cat << 'EOF' > app/src/main/AndroidManifest.xml
+      <?xml version="1.0" encoding="utf-8"?>
+      <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
+          <application
+              android:label="Days Counter Widget"
+              android:allowBackup="true"
+              android:theme="@style/Theme.AppCompat.Light.NoActionBar">
 
-                  <receiver
-                      android:name=".DaysWidgetProvider"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                          <action android:name="android.intent.action.DATE_CHANGED" />
-                          <action android:name="android.intent.action.TIME_SET" />
-                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                          <action android:name="android.intent.action.BOOT_COMPLETED" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/days_widget_info" />
-                  </receiver>
-              </application>
-          </manifest>
-          EOF
+              <activity
+                  android:name=".MainActivity"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LAUNCHER" />
+                  </intent-filter>
+              </activity>
 
-          cat << 'EOF' > app/src/main/res/xml/days_widget_info.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:minWidth="250dp"
-              android:minHeight="110dp"
-              android:updatePeriodMillis="86400000"
-              android:initialLayout="@layout/widget_days"
-              android:resizeMode="horizontal|vertical"
-              android:widgetCategory="home_screen" />
-          EOF
+              <receiver
+                  android:name=".DaysWidgetProvider"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                      <action android:name="android.intent.action.DATE_CHANGED" />
+                      <action android:name="android.intent.action.TIME_SET" />
+                      <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                      <action android:name="android.intent.action.BOOT_COMPLETED" />
+                  </intent-filter>
+                  <meta-data
+                      android:name="android.appwidget.provider"
+                      android:resource="@xml/days_widget_info" />
+              </receiver>
+          </application>
+      </manifest>
+      EOF
 
-          cat << 'EOF' > app/src/main/res/layout/widget_days.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+      # Konfigurasi ukuran dan interval update widget
+      cat << 'EOF' > app/src/main/res/xml/days_widget_info.xml
+      <?xml version="1.0" encoding="utf-8"?>
+      <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+          android:minWidth="250dp"
+          android:minHeight="110dp"
+          android:updatePeriodMillis="86400000"
+          android:initialLayout="@layout/widget_days"
+          android:resizeMode="horizontal|vertical"
+          android:widgetCategory="home_screen" />
+      EOF
+
+      # Layout XML tampilan widget
+      cat << 'EOF' > app/src/main/res/layout/widget_days.xml
+      <?xml version="1.0" encoding="utf-8"?>
+      <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:background="#00000000">
+
+          <ImageView
+              android:id="@+id/widget_bg"
               android:layout_width="match_parent"
               android:layout_height="match_parent"
-              android:background="#00000000">
+              android:scaleType="centerCrop"
+              android:src="@drawable/bg_cassette" />
 
-              <ImageView
-                  android:id="@+id/widget_bg"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="centerCrop"
-                  android:src="@drawable/bg_cassette" />
+          <LinearLayout
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:padding="16dp"
+              android:gravity="center_vertical">
+
+              <TextView
+                  android:id="@+id/tv_title"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="Being together"
+                  android:textColor="#FFFFFF"
+                  android:textSize="16sp"
+                  android:typeface="monospace"
+                  android:shadowColor="#99000000"
+                  android:shadowDx="1"
+                  android:shadowDy="1"
+                  android:shadowRadius="2" />
+
+              <TextView
+                  android:id="@+id/tv_since"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="Since Dec 23, 2026"
+                  android:textColor="#E0E0E0"
+                  android:textSize="12sp"
+                  android:typeface="monospace"
+                  android:layout_marginTop="2dp"
+                  android:shadowColor="#99000000"
+                  android:shadowDx="1"
+                  android:shadowDy="1"
+                  android:shadowRadius="2" />
 
               <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:orientation="vertical"
-                  android:padding="16dp"
-                  android:gravity="center_vertical">
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:orientation="horizontal"
+                  android:gravity="bottom"
+                  android:layout_marginTop="12dp">
 
                   <TextView
-                      android:id="@+id/tv_title"
+                      android:id="@+id/tv_days_count"
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:text="Being together"
+                      android:text="0"
+                      android:textColor="#FFFFFF"
+                      android:textSize="38sp"
+                      android:textStyle="bold"
+                      android:typeface="monospace"
+                      android:shadowColor="#99000000"
+                      android:shadowDx="1"
+                      android:shadowDy="1"
+                      android:shadowRadius="3" />
+
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text=" days"
                       android:textColor="#FFFFFF"
                       android:textSize="16sp"
                       android:typeface="monospace"
+                      android:paddingBottom="6dp"
                       android:shadowColor="#99000000"
                       android:shadowDx="1"
                       android:shadowDy="1"
                       android:shadowRadius="2" />
-
-                  <TextView
-                      android:id="@+id/tv_since"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="Since Dec 23, 2026"
-                      android:textColor="#E0E0E0"
-                      android:textSize="12sp"
-                      android:typeface="monospace"
-                      android:layout_marginTop="2dp"
-                      android:shadowColor="#99000000"
-                      android:shadowDx="1"
-                      android:shadowDy="1"
-                      android:shadowRadius="2" />
-
-                  <LinearLayout
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:orientation="horizontal"
-                      android:gravity="bottom"
-                      android:layout_marginTop="12dp">
-
-                      <TextView
-                          android:id="@+id/tv_days_count"
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="0"
-                          android:textColor="#FFFFFF"
-                          android:textSize="38sp"
-                          android:textStyle="bold"
-                          android:typeface="monospace"
-                          android:shadowColor="#99000000"
-                          android:shadowDx="1"
-                          android:shadowDy="1"
-                          android:shadowRadius="3" />
-
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text=" days"
-                          android:textColor="#FFFFFF"
-                          android:textSize="16sp"
-                          android:typeface="monospace"
-                          android:paddingBottom="6dp"
-                          android:shadowColor="#99000000"
-                          android:shadowDx="1"
-                          android:shadowDy="1"
-                          android:shadowRadius="2" />
-                  </LinearLayout>
               </LinearLayout>
-          </FrameLayout>
-          EOF
+          </LinearLayout>
+      </FrameLayout>
+      EOF
 
-          cat << 'EOF' > app/src/main/java/com/custom/dayswidget/MainActivity.kt
-          package com.custom.dayswidget
+      # MainActivity.kt (layar info sederhana + pemicu refresh widget)
+      cat << 'EOF' > app/src/main/java/com/custom/dayswidget/MainActivity.kt
+      package com.custom.dayswidget
 
-          import android.appwidget.AppWidgetManager
-          import android.content.ComponentName
-          import android.content.Intent
-          import android.os.Bundle
-          import android.widget.TextView
-          import androidx.appcompat.app.AppCompatActivity
-          import android.view.Gravity
+      import android.appwidget.AppWidgetManager
+      import android.content.ComponentName
+      import android.content.Intent
+      import android.os.Bundle
+      import android.view.Gravity
+      import android.widget.TextView
+      import androidx.appcompat.app.AppCompatActivity
 
-          class MainActivity : AppCompatActivity() {
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-                  val tv = TextView(this).apply {
-                      text = "Widget Days Counter Aktif!\n\nTanggal mulai: 23 Des 2026\n\nSilakan tambahkan widget dari Home Screen HP kamu."
-                      textSize = 16f
-                      gravity = Gravity.CENTER
-                      setPadding(48, 48, 48, 48)
-                  }
-                  setContentView(tv)
+      class MainActivity : AppCompatActivity() {
+          override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              val tv = TextView(this).apply {
+                  text = "Widget Days Counter Aktif!\n\nTanggal mulai: 23 Des 2026\n\nSilakan tambahkan widget dari Home Screen HP kamu."
+                  textSize = 16f
+                  gravity = Gravity.CENTER
+                  setPadding(48, 48, 48, 48)
+              }
+              setContentView(tv)
 
-                  val intent = Intent(this, DaysWidgetProvider::class.java).apply {
-                      action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                  }
-                  val ids = AppWidgetManager.getInstance(application)
-                      .getAppWidgetIds(ComponentName(application, DaysWidgetProvider::class.java))
-                  intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                  sendBroadcast(intent)
+              // Paksa refresh widget setiap kali aplikasi dibuka
+              val intent = Intent(this, DaysWidgetProvider::class.java).apply {
+                  action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+              }
+              val ids = AppWidgetManager.getInstance(application)
+                  .getAppWidgetIds(ComponentName(application, DaysWidgetProvider::class.java))
+              intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+              sendBroadcast(intent)
+          }
+      }
+      EOF
+
+      # DaysWidgetProvider.kt (menghitung selisih hari berdasarkan tanggal sistem secara akurat)
+      cat << 'EOF' > app/src/main/java/com/custom/dayswidget/DaysWidgetProvider.kt
+      package com.custom.dayswidget
+
+      import android.appwidget.AppWidgetManager
+      import android.appwidget.AppWidgetProvider
+      import android.content.ComponentName
+      import android.content.Context
+      import android.content.Intent
+      import android.widget.RemoteViews
+      import java.util.Calendar
+      import java.util.TimeZone
+      import java.util.concurrent.TimeUnit
+
+      class DaysWidgetProvider : AppWidgetProvider() {
+
+          override fun onReceive(context: Context, intent: Intent) {
+              super.onReceive(context, intent)
+              val action = intent.action
+              if (action == Intent.ACTION_DATE_CHANGED ||
+                  action == Intent.ACTION_TIME_CHANGED ||
+                  action == Intent.ACTION_TIMEZONE_CHANGED ||
+                  action == Intent.ACTION_BOOT_COMPLETED) {
+                  val appWidgetManager = AppWidgetManager.getInstance(context)
+                  val ids = appWidgetManager.getAppWidgetIds(
+                      ComponentName(context, DaysWidgetProvider::class.java)
+                  )
+                  onUpdate(context, appWidgetManager, ids)
               }
           }
-          EOF
 
-          cat << 'EOF' > app/src/main/java/com/custom/dayswidget/DaysWidgetProvider.kt
-          package com.custom.dayswidget
-
-          import android.appwidget.AppWidgetManager
-          import android.appwidget.AppWidgetProvider
-          import android.content.ComponentName
-          import android.content.Context
-          import android.content.Intent
-          import android.widget.RemoteViews
-          import java.util.Calendar
-          import java.util.concurrent.TimeUnit
-
-          class DaysWidgetProvider : AppWidgetProvider() {
-
-              override fun onReceive(context: Context, intent: Intent) {
-                  super.onReceive(context, intent)
-                  val action = intent.action
-                  if (action == Intent.ACTION_DATE_CHANGED ||
-                      action == Intent.ACTION_TIME_CHANGED ||
-                      action == Intent.ACTION_TIMEZONE_CHANGED ||
-                      action == Intent.ACTION_BOOT_COMPLETED) {
-                      val appWidgetManager = AppWidgetManager.getInstance(context)
-                      val ids = appWidgetManager.getAppWidgetIds(
-                          ComponentName(context, DaysWidgetProvider::class.java)
-                      )
-                      onUpdate(context, appWidgetManager, ids)
-                  }
+          override fun onUpdate(
+              context: Context,
+              appWidgetManager: AppWidgetManager,
+              appWidgetIds: IntArray
+          ) {
+              // Hitung selisih hari berbasis UTC pada tanggal lokal agar bebas bug DST/zona waktu
+              val startUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                  clear()
+                  set(2026, Calendar.DECEMBER, 23)
               }
 
-              override fun onUpdate(
-                  context: Context,
-                  appWidgetManager: AppWidgetManager,
-                  appWidgetIds: IntArray
-              ) {
-                  val startCal = Calendar.getInstance().apply {
-                      set(2026, Calendar.DECEMBER, 23, 0, 0, 0)
-                      set(Calendar.MILLISECOND, 0)
-                  }
+              val localNow = Calendar.getInstance()
+              val todayUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                  clear()
+                  set(
+                      localNow.get(Calendar.YEAR),
+                      localNow.get(Calendar.MONTH),
+                      localNow.get(Calendar.DAY_OF_MONTH)
+                  )
+              }
 
-                  val todayCal = Calendar.getInstance().apply {
-                      set(Calendar.HOUR_OF_DAY, 0)
-                      set(Calendar.MINUTE, 0)
-                      set(Calendar.SECOND, 0)
-                      set(Calendar.MILLISECOND, 0)
-                  }
+              val diffMillis = todayUtc.timeInMillis - startUtc.timeInMillis
+              val daysPassed = TimeUnit.MILLISECONDS.toDays(diffMillis).coerceAtLeast(0)
 
-                  val diffMillis = todayCal.timeInMillis - startCal.timeInMillis
-                  val daysPassed = TimeUnit.MILLISECONDS.toDays(diffMillis).coerceAtLeast(0)
-
-                  for (appWidgetId in appWidgetIds) {
-                      val views = RemoteViews(context.packageName, R.layout.widget_days)
-                      views.setTextViewText(R.id.tv_days_count, daysPassed.toString())
-                      appWidgetManager.updateAppWidget(appWidgetId, views)
-                  }
+              for (appWidgetId in appWidgetIds) {
+                  val views = RemoteViews(context.packageName, R.layout.widget_days)
+                  views.setTextViewText(R.id.tv_days_count, daysPassed.toString())
+                  appWidgetManager.updateAppWidget(appWidgetId, views)
               }
           }
-          EOF
+      }
+      EOF
 
-      - name: Build Debug APK
-        run: |
-          gradle wrapper --gradle-version 8.5
-          chmod +x gradlew
-          ./gradlew assembleDebug
+  # 5. Gunakan Android SDK bawaan runner GitHub Actions (tanpa action pihak ketiga)
+  - name: Ensure Android SDK Components
+    run: |
+      SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+      echo "ANDROID_HOME=$SDK_PATH" >> "$GITHUB_ENV"
+      echo "ANDROID_SDK_ROOT=$SDK_PATH" >> "$GITHUB_ENV"
+      echo "sdk.dir=$SDK_PATH" > local.properties
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Custom-Days-Widget-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+      SDKMANAGER=""
+      if command -v sdkmanager >/dev/null 2>&1; then
+        SDKMANAGER="$(command -v sdkmanager)"
+      elif [ -x "$SDK_PATH/cmdline-tools/latest/bin/sdkmanager" ]; then
+        SDKMANAGER="$SDK_PATH/cmdline-tools/latest/bin/sdkmanager"
+      else
+        SDKMANAGER="$(ls "$SDK_PATH"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1 || true)"
+      fi
+
+      if [ -n "$SDKMANAGER" ]; then
+        for i in $(seq 1 50); do echo y; done | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+        if [ ! -d "$SDK_PATH/platform-tools" ] || [ ! -d "$SDK_PATH/platforms/android-34" ] \vert{}\vert{} [ ! -d "$SDK_PATH/build-tools/34.0.0" ]; then
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+        fi
+      fi
+
+  # 6. Bangun file APK Debug
+  - name: Build Debug APK
+    run: gradle assembleDebug --no-daemon --stacktrace
+
+  # 7. Unggah hasil APK ke Artifacts GitHub Actions
+  - name: Upload APK Artifact
+    uses: actions/upload-artifact@v4
+    with:
+      name: Custom-Days-Widget-APK
+      path: app/build/outputs/apk/debug/app-debug.apk
